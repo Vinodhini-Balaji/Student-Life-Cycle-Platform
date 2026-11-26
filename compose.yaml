@@ -1,0 +1,42 @@
+name: maatram-student-platform
+services:
+  db:
+    image: mariadb:11.4
+    environment:
+      MARIADB_DATABASE: $DB_NAME
+      MARIADB_USER: $DB_USER
+      MARIADB_PASSWORD: $DB_PASSWORD
+      MARIADB_ROOT_PASSWORD: $DB_ROOT_PASSWORD
+    ports: ["3307:3306"]
+    volumes: [mariadb_data:/var/lib/mysql]
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  storage:
+    image: chrislusf/seaweedfs:latest
+    command: ["mini", "-dir=/data"]
+    environment:
+      AWS_ACCESS_KEY_ID: $S3_ACCESS_KEY
+      AWS_SECRET_ACCESS_KEY: $S3_SECRET_KEY
+      S3_BUCKET: $S3_BUCKET
+    ports: ["8333:8333"]
+    volumes: [s3_data:/data]
+  api:
+    build: .
+    env_file: [.env]
+    environment:
+      DATABASE_URL: mysql+pymysql://$DB_USER:$DB_PASSWORD@db:3306/$DB_NAME
+      S3_ENDPOINT_INTERNAL: http://storage:8333
+      S3_PUBLIC_ENDPOINT: http://localhost:8333
+    ports: ["8000:8000"]
+    volumes: ["./main.py:/code/main.py"]
+    depends_on:
+      db:
+        condition: service_healthy
+      storage:
+        condition: service_started
+volumes:
+  mariadb_data:
+  s3_data:
